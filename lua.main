@@ -1,0 +1,426 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "4riss Sniper Arena",
+   LoadingTitle = "Loading Interface...",
+   LoadingSubtitle = "by 4riss",
+   ConfigurationSaving = {
+      Enabled = true,
+      FolderName = "4rissConfig",
+      FileName = "Settings"
+   }
+})
+
+local CombatTab = Window:CreateTab("Combat", 4483362458)
+local ESPTab = Window:CreateTab("ESP", 4483362458)
+local MoveTab = Window:CreateTab("Movement", 4483362458)
+local ExtraTab = Window:CreateTab("Extras", 4483362458)
+
+local espEnabled = false
+_G.TracersVisible = false
+local _G_SkeletonEnabled = false
+local espColor = Color3.fromRGB(255, 0, 0)
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- Aimbot Logic
+local AimbotEnabled = false
+local function getTarget()
+    local t, d = nil, math.huge
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("Head") then
+            if p.Team ~= LocalPlayer.Team or p.Team == nil then
+                local dist = (LocalPlayer.Character.HumanoidRootPart.Position - p.Character.HumanoidRootPart.Position).Magnitude
+                if dist < d then d = dist; t = p.Character.Head end
+            end
+        end
+    end
+    return t
+end
+
+RunService.RenderStepped:Connect(function()
+    if AimbotEnabled then
+        local target = getTarget()
+        if target and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+            LocalPlayer.Character.Humanoid.AutoRotate = false
+            workspace.CurrentCamera.CFrame = CFrame.new(workspace.CurrentCamera.CFrame.Position, target.Position)
+        end
+    elseif LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+        LocalPlayer.Character.Humanoid.AutoRotate = true
+    end
+end)
+
+-- Skeleton ESP Logic
+local skeletons = {}
+
+local function createLine()
+    local line = Drawing.new("Line")
+    return line
+end
+
+local function removeSkeleton(skeleton)
+    for _, line in pairs(skeleton) do
+        line:Remove()
+    end
+end
+
+local function updateSkeleton(plr, skeleton)
+    if not _G_SkeletonEnabled or not plr.Character or not plr.Character:FindFirstChild("HumanoidRootPart") then
+        for _, line in pairs(skeleton) do
+            line.Visible = false
+        end
+        return
+    end
+
+    local character = plr.Character
+    local humanoid = character:FindFirstChild("Humanoid")
+    local joints = {}
+    local connections = {}
+
+    if humanoid and humanoid.RigType == Enum.HumanoidRigType.R15 then
+        joints = {
+            ["Head"] = character:FindFirstChild("Head"),
+            ["UpperTorso"] = character:FindFirstChild("UpperTorso"),
+            ["LowerTorso"] = character:FindFirstChild("LowerTorso"),
+            ["LeftUpperArm"] = character:FindFirstChild("LeftUpperArm"),
+            ["LeftLowerArm"] = character:FindFirstChild("LeftLowerArm"),
+            ["LeftHand"] = character:FindFirstChild("LeftHand"),
+            ["RightUpperArm"] = character:FindFirstChild("RightUpperArm"),
+            ["RightLowerArm"] = character:FindFirstChild("RightLowerArm"),
+            ["RightHand"] = character:FindFirstChild("RightHand"),
+            ["LeftUpperLeg"] = character:FindFirstChild("LeftUpperLeg"),
+            ["LeftLowerLeg"] = character:FindFirstChild("LeftLowerLeg"),
+            ["RightUpperLeg"] = character:FindFirstChild("RightUpperLeg"),
+            ["RightLowerLeg"] = character:FindFirstChild("RightLowerLeg"),
+        }
+        connections = {
+            { "Head", "UpperTorso" }, { "UpperTorso", "LowerTorso" },
+            { "LowerTorso", "LeftUpperLeg" }, { "LeftUpperLeg", "LeftLowerLeg" },
+            { "LowerTorso", "RightUpperLeg" }, { "RightUpperLeg", "RightLowerLeg" },
+            { "UpperTorso", "LeftUpperArm" }, { "LeftUpperArm", "LeftLowerArm" },
+            { "LeftLowerArm", "LeftHand" }, { "UpperTorso", "RightUpperArm" },
+            { "RightUpperArm", "RightLowerArm" }, { "RightLowerArm", "RightHand" },
+        }
+    elseif humanoid and humanoid.RigType == Enum.HumanoidRigType.R6 then
+        joints = {
+            ["Head"] = character:FindFirstChild("Head"),
+            ["Torso"] = character:FindFirstChild("Torso"),
+            ["LeftLeg"] = character:FindFirstChild("Left Leg"),
+            ["RightLeg"] = character:FindFirstChild("Right Leg"),
+            ["LeftArm"] = character:FindFirstChild("Left Arm"),
+            ["RightArm"] = character:FindFirstChild("Right Arm"),
+        }
+        connections = {
+            { "Head", "Torso" }, { "Torso", "LeftArm" },
+            { "Torso", "RightArm" }, { "Torso", "LeftLeg" },
+            { "Torso", "RightLeg" },
+        }
+    end
+
+    for index, connection in ipairs(connections) do
+        local jointA = joints[connection[1]]
+        local jointB = joints[connection[2]]
+
+        if jointA and jointB then
+            local posA, onScreenA = workspace.CurrentCamera:WorldToViewportPoint(jointA.Position)
+            local posB, onScreenB = workspace.CurrentCamera:WorldToViewportPoint(jointB.Position)
+
+            local line = skeleton[index] or createLine()
+            skeleton[index] = line
+
+            line.Color = espColor
+            line.Thickness = 2
+            line.Transparency = 1
+
+            if onScreenA and onScreenB then
+                line.From = Vector2.new(posA.X, posA.Y)
+                line.To = Vector2.new(posB.X, posB.Y)
+                line.Visible = true
+            else
+                line.Visible = false
+            end
+        elseif skeleton[index] then
+            skeleton[index].Visible = false
+        end
+    end
+end
+
+local function trackPlayer(plr)
+    local skeleton = {}
+    skeletons[plr] = skeleton
+    RunService.RenderStepped:Connect(function()
+        if plr and plr.Parent then
+            updateSkeleton(plr, skeleton)
+        else
+            removeSkeleton(skeleton)
+            skeletons[plr] = nil
+        end
+    end)
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do if plr ~= LocalPlayer then trackPlayer(plr) end end
+Players.PlayerAdded:Connect(function(plr) if plr ~= LocalPlayer then trackPlayer(plr) end end)
+
+-- Combat UI
+CombatTab:CreateToggle({
+   Name = "Aimbot (unstable)",
+   CurrentValue = false,
+   Flag = "Aimbot_Toggle",
+   Callback = function(Value)
+      AimbotEnabled = Value
+   end,
+})
+
+-- ESP UI
+ESPTab:CreateToggle({
+   Name = "ESP",
+   CurrentValue = false,
+   Flag = "ESP_Toggle",
+   Callback = function(Value)
+      espEnabled = Value
+      if not Value then
+          for _, player in pairs(Players:GetPlayers()) do
+              if player.Character and player.Character:FindFirstChildOfClass("Highlight") then
+                  player.Character:FindFirstChildOfClass("Highlight").Enabled = false
+              end
+          end
+      end
+   end,
+})
+
+ESPTab:CreateToggle({
+    Name = "Tracer ESP (Lines)",
+    CurrentValue = false,
+    Flag = "Tracer_Toggle",
+    Callback = function(Value)
+        _G.TracersVisible = Value
+    end,
+})
+
+ESPTab:CreateToggle({
+    Name = "Skeleton ESP",
+    CurrentValue = false,
+    Flag = "Skel_Toggle",
+    Callback = function(Value)
+        _G_SkeletonEnabled = Value
+    end,
+})
+
+ESPTab:CreateDropdown({
+   Name = "Change ESP Color",
+   Options = {"Red", "Blue", "Green", "Purple", "Pink"},
+   CurrentOption = {"Red"},
+   MultipleOptions = false,
+   Flag = "ESP_Color_Dropdown",
+   Callback = function(Option)
+      local colorName = Option[1]
+      if colorName == "Red" then espColor = Color3.fromRGB(255, 0, 0)
+      elseif colorName == "Blue" then espColor = Color3.fromRGB(180, 240, 255)
+      elseif colorName == "Green" then espColor = Color3.fromRGB(50, 205, 50)
+      elseif colorName == "Purple" then espColor = Color3.fromRGB(128, 0, 128)
+      elseif colorName == "Pink" then espColor = Color3.fromRGB(255, 192, 203) end
+   end,
+})
+
+-- Highlight ESP Loop
+task.spawn(function()
+    while task.wait(0.5) do
+        if espEnabled then
+            for _, player in pairs(Players:GetPlayers()) do
+                if player.Character and player ~= LocalPlayer then
+                    local highlight = player.Character:FindFirstChildOfClass("Highlight") or Instance.new("Highlight")
+                    highlight.Parent = player.Character
+                    highlight.FillColor = espColor
+                    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                    highlight.FillTransparency = 0.5
+                    highlight.Enabled = true
+                end
+            end
+        end
+    end
+end)
+
+-- Tracer Initialization
+local function CreateTracer(player)
+    local TracerLine = Drawing.new("Line")
+    TracerLine.Visible = false
+    TracerLine.Thickness = 1
+    TracerLine.Transparency = 0.8
+    TracerLine.Color = espColor
+
+    local connection
+    connection = RunService.RenderStepped:Connect(function()
+        if _G.TracersVisible and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local RootPart = player.Character.HumanoidRootPart
+            local ScreenPos, OnScreen = workspace.CurrentCamera:WorldToViewportPoint(RootPart.Position)
+            if OnScreen then
+                TracerLine.From = Vector2.new(workspace.CurrentCamera.ViewportSize.X / 2, workspace.CurrentCamera.ViewportSize.Y)
+                TracerLine.To = Vector2.new(ScreenPos.X, ScreenPos.Y)
+                TracerLine.Color = espColor
+                TracerLine.Visible = true
+            else
+                TracerLine.Visible = false
+            end
+        else
+            TracerLine.Visible = false
+        end
+    end)
+    player.CharacterRemoving:Connect(function() TracerLine.Visible = false end)
+    Players.PlayerRemoving:Connect(function(p) if p == player then TracerLine:Remove() connection:Disconnect() end end)
+end
+
+for _, v in pairs(Players:GetPlayers()) do if v ~= LocalPlayer then CreateTracer(v) end end
+Players.PlayerAdded:Connect(function(v) if v ~= LocalPlayer then CreateTracer(v) end end)
+
+-- Movement Logic
+local InfiniteJumpEnabled = false
+game:GetService("UserInputService").JumpRequest:Connect(function()
+	if InfiniteJumpEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+		LocalPlayer.Character:FindFirstChildOfClass("Humanoid"):ChangeState("Jumping")
+	end
+end)
+
+MoveTab:CreateToggle({
+   Name = "Fly",
+   CurrentValue = false,
+   Flag = "Fly_Toggle",
+   Callback = function(Value) InfiniteJumpEnabled = Value end,
+})
+
+MoveTab:CreateToggle({
+   Name = "Noclip",
+   CurrentValue = false,
+   Flag = "Noclip_Toggle",
+   Callback = function(Value)
+      if Value then
+          _G.NoclipLoop = RunService.Stepped:Connect(function()
+              if LocalPlayer.Character then
+                  for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
+                      if part:IsA("BasePart") then part.CanCollide = false end
+                  end
+              end
+          end)
+      else
+          if _G.NoclipLoop then _G.NoclipLoop:Disconnect() _G.NoclipLoop = nil end
+      end
+   end,
+})
+
+-- FPS Counter
+local ScreenGui = Instance.new("ScreenGui")
+local FpsLabel = Instance.new("TextLabel")
+ScreenGui.Parent = game:GetService("CoreGui")
+ScreenGui.Enabled = false
+FpsLabel.Name = "Fps"
+FpsLabel.Parent = ScreenGui
+FpsLabel.BackgroundTransparency = 1.000
+FpsLabel.Position = UDim2.new(0.85, 0, -0.05, 0)
+FpsLabel.Size = UDim2.new(0, 125, 0, 25)
+FpsLabel.Font = Enum.Font.SourceSansBold
+FpsLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+FpsLabel.TextStrokeTransparency = 0
+FpsLabel.TextScaled = true
+
+local fpsConnection
+ExtraTab:CreateToggle({
+    Name = "FPS Counter",
+    CurrentValue = false,
+    Flag = "FPS_Toggle",
+    Callback = function(Value)
+        ScreenGui.Enabled = Value
+        if Value then
+            fpsConnection = RunService.RenderStepped:Connect(function(frame)
+                FpsLabel.Text = ("FPS: " .. math.round(1/frame))
+            end)
+        else
+            if fpsConnection then fpsConnection:Disconnect() end
+        end
+    end,
+})
+
+-- Stretch Resolution
+local stretchConn
+ExtraTab:CreateToggle({
+   Name = "Stretch Resolution",
+   CurrentValue = false,
+   Flag = "StretchRes_Toggle",
+   Callback = function(Value)
+      if Value then
+          getgenv().Resolution = {[".gg/scripters"] = 0.65}
+          stretchConn = RunService.RenderStepped:Connect(function()
+              workspace.CurrentCamera.CFrame = workspace.CurrentCamera.CFrame * CFrame.new(0, 0, 0, 1, 0, 0, 0, getgenv().Resolution[".gg/scripters"], 0, 0, 0, 1)
+          end)
+      else
+          if stretchConn then stretchConn:Disconnect() end
+          workspace.CurrentCamera.CFrame = workspace.CurrentCamera.CFrame * CFrame.new(0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1)
+      end
+   end,
+})
+
+-- No Texture Toggle (with proper on/off restore)
+local noTextureEnabled = false
+local savedTextures = {}
+local noTextureConn
+
+local function EnableNoTexture()
+    savedTextures = {}
+    for _, inst in pairs(game:GetDescendants()) do
+        if inst:IsA("SpecialMesh") then
+            savedTextures[inst] = {type = "SpecialMesh", tex = inst.TextureId}
+            inst.TextureId = ""
+        elseif inst:IsA("MeshPart") then
+            savedTextures[inst] = {type = "MeshPart", tex = inst.TextureID}
+            inst.TextureID = ""
+        elseif inst:IsA("Decal") or inst:IsA("Texture") then
+            savedTextures[inst] = {type = "Face", tex = inst.Texture}
+            inst.Texture = ""
+        end
+    end
+    noTextureConn = game.DescendantAdded:Connect(function(inst)
+        if inst:IsA("SpecialMesh") then
+            savedTextures[inst] = {type = "SpecialMesh", tex = inst.TextureId}
+            inst.TextureId = ""
+        elseif inst:IsA("MeshPart") then
+            savedTextures[inst] = {type = "MeshPart", tex = inst.TextureID}
+            inst.TextureID = ""
+        elseif inst:IsA("Decal") or inst:IsA("Texture") then
+            savedTextures[inst] = {type = "Face", tex = inst.Texture}
+            inst.Texture = ""
+        end
+    end)
+    noTextureEnabled = true
+end
+
+local function DisableNoTexture()
+    if noTextureConn then noTextureConn:Disconnect() noTextureConn = nil end
+    for inst, data in pairs(savedTextures) do
+        if inst and inst.Parent then
+            if data.type == "SpecialMesh" then
+                inst.TextureId = data.tex
+            elseif data.type == "MeshPart" then
+                inst.TextureID = data.tex
+            elseif data.type == "Face" then
+                inst.Texture = data.tex
+            end
+        end
+    end
+    savedTextures = {}
+    noTextureEnabled = false
+end
+
+ExtraTab:CreateToggle({
+   Name = "No Texture",
+   CurrentValue = false,
+   Flag = "NoTexture_Toggle",
+   Callback = function(Value)
+       if Value then
+           EnableNoTexture()
+       else
+           DisableNoTexture()
+       end
+   end,
+})
+
+Rayfield:LoadConfiguration()
